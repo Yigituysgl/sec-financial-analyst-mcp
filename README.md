@@ -25,7 +25,7 @@ Ask a language model about a company's finances and it will answer confidently, 
 | `get_company_profile` | Legal name, exchanges, industry, fiscal year end, state of incorporation |
 | `list_filings` | Recent 10-K or 10-Q filings with links to the original documents |
 | `get_financial_ratios` | Leverage, liquidity and profitability ratios, free cash flow and net debt for one fiscal year |
-| `get_metric_trend` | One metric over up to ten fiscal years, with year-over-year growth computed in code |
+| `get_metric_trend` | One metric over up to ten fiscal years, with year-over-year growth and CAGR computed in code |
 
 All tools are read-only.
 
@@ -139,7 +139,6 @@ The tests use small synthetic XBRL payloads, so they run offline and do not chan
 ## Roadmap
 
 - Risk factor extraction and comparison from 10-K text
-- Compound annual growth rate in trend results
 - MCP resources and prompts for methodology and common analyses
 
 ## Disclaimer
