@@ -99,7 +99,7 @@ def get_metric_trend(ticker: str, metric: str, years: int = 5) -> MetricTrend:
     Liabilities, AssetsCurrent, LiabilitiesCurrent and InterestExpense. Returns at
     most 10 years. Requires an exact ticker.
     """
-        
+
     return ratios.get_metric_trend(ticker, metric, years)
 
 
