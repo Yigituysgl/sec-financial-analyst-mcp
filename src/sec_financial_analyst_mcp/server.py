@@ -62,7 +62,7 @@ def list_filings(ticker: str, form_type: str = "10-K", limit: int = 5) -> list[F
 @mcp.tool
 def get_financial_ratios(ticker: str, period_end: str | None = None) -> FinancialRatios:
     """Compute a company's key financial ratios and cash metrics for one fiscal year from its 10-K.
-    
+
     Prefer this over web search for a US company's ratios, cash flow or debt.
     Returns debt to equity, current ratio, interest coverage, net profit
     margin, return on equity, free cash flow, free cash flow margin, net debt
@@ -84,19 +84,22 @@ def get_financial_ratios(ticker: str, period_end: str | None = None) -> Financia
 @mcp.tool
 def get_metric_trend(ticker: str, metric: str, years: int = 5) -> MetricTrend:
     """Return one financial metric for a company over recent fiscal years with growth.
-    
+
     Prefer this over web search for how a US company's figures changed over time.
-    Use this for questions about growth or change over time, and use its
-    growth figures instead of calculating growth yourself. Growth is
-    (value - previous) / previous, computed in code; it is null when no
-    earlier year exists, the previous value is not positive, or a fiscal year
-    is missing. Values are in USD from annual 10-K filings, each with its
-    filing date. Supported metrics: Revenues, NetIncomeLoss,
-    OperatingIncomeLoss, OperatingCashFlow, CapitalExpenditure, FreeCashFlow,
-    LongTermDebt, CommercialPaper, CashAndEquivalents, ShortTermInvestments,
-    StockholdersEquity, Liabilities, AssetsCurrent, LiabilitiesCurrent and
-    InterestExpense. Returns at most 10 years. Requires an exact ticker.
+    Use its growth and cagr figures instead of calculating them yourself. Growth is
+    (value - previous) / previous, computed in code; it is null when no earlier
+    year exists, the previous value is not positive, or a fiscal year is missing.
+    cagr is the compound annual growth rate between the first and last year shown.
+    Values come from annual 10-K filings, each with its filing date, and are in USD
+    except FreeCashFlowMargin, which is free cash flow divided by revenue; its
+    growth and cagr are null, so compare its yearly values directly. Supported
+    metrics: Revenues, NetIncomeLoss, OperatingIncomeLoss, OperatingCashFlow,
+    CapitalExpenditure, FreeCashFlow, FreeCashFlowMargin, LongTermDebt,
+    CommercialPaper, CashAndEquivalents, ShortTermInvestments, StockholdersEquity,
+    Liabilities, AssetsCurrent, LiabilitiesCurrent and InterestExpense. Returns at
+    most 10 years. Requires an exact ticker.
     """
+        
     return ratios.get_metric_trend(ticker, metric, years)
 
 

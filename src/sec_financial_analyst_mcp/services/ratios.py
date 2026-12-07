@@ -232,7 +232,8 @@ def get_financial_ratios(ticker: str, period_end: str | None = None) -> Financia
     )
 
 
-TREND_METRICS = (*TAG_PRIORITY, "FreeCashFlow")
+TREND_METRICS = (*TAG_PRIORITY, "FreeCashFlow", "FreeCashFlowMargin")
+RATIO_TREND_METRICS = {"FreeCashFlowMargin"}
 MAX_TREND_YEARS = 10
 
 
@@ -247,6 +248,15 @@ def _series(facts: dict, item: str) -> dict[str, dict]:
 
 def _metric_series(facts: dict, metric: str) -> dict[str, tuple[float, str]]:
     """Return the value and filing date per fiscal year-end for a reported or derived metric."""
+
+    if metric == "FreeCashFlowMargin":
+        fcf = _metric_series(facts, "FreeCashFlow")
+        revenue = _metric_series(facts, "Revenues")
+        return {
+            end: (round(fcf[end][0] / revenue[end][0], 4), max(fcf[end][1], revenue[end][1]))
+            for end in fcf.keys() & revenue.keys()
+            if revenue[end][0] > 0
+        }
     if metric == "FreeCashFlow":
         operating = _series(facts, "OperatingCashFlow")
         capex = _series(facts, "CapitalExpenditure")
@@ -282,6 +292,25 @@ def _with_growth(points: list[tuple[str, float, str]]) -> list[TrendPoint]:
     return result
 
 
+def _cagr(points: list[TrendPoint]) -> float | None:
+    """Compound annual growth rate between the first and last point.
+
+    The number of years comes from the period end dates rounded to whole fiscal
+    years, so a missing year in between does not distort the rate. Returns None
+    when either end value is not positive, since the rate is undefined then.
+    """
+    if len(points) < 2:
+        return None
+    first, last = points[0], points[-1]
+    if first.value <= 0 or last.value <= 0:
+        return None
+    days = (date.fromisoformat(last.period_end) - date.fromisoformat(first.period_end)).days
+    years = round(days / 365.25)
+    if years < 1:
+        return None
+    return round((last.value / first.value) ** (1 / years) - 1, 4)
+
+
 def get_metric_trend(ticker: str, metric: str, years: int = 5) -> MetricTrend:
     """Return one metric over recent fiscal years with year-over-year growth computed in code.
 
@@ -298,11 +327,16 @@ def get_metric_trend(ticker: str, metric: str, years: int = 5) -> MetricTrend:
 
     count = min(max(years, 1), MAX_TREND_YEARS)
     ends = sorted(series)[-(count + 1) :]
-    points = _with_growth([(end, *series[end]) for end in ends])[-count:]
+    points: list[TrendPoint] = _with_growth([(end, *series[end]) for end in ends])[-count:]
+    is_ratio = metric in RATIO_TREND_METRICS
+    if is_ratio:
+        # A percentage change of a margin is misleading, so ratio metrics report levels only.
+        points = [point.model_copy(update={"growth": None}) for point in points]
     return MetricTrend(
         ticker=company.ticker,
         company_name=company.name,
         metric=metric,
-        unit="USD",
+        unit="ratio" if is_ratio else "USD",
         points=points,
+        cagr=None if is_ratio else _cagr(points),
     )

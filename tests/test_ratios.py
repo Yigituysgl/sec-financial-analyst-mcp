@@ -2,7 +2,9 @@
 
 from sec_financial_analyst_mcp.services.ratios import (
     _annual_values,
+    _cagr,
     _free_cash_flow,
+    _metric_series,
     _net_debt,
     _with_growth,
     safe_divide,
@@ -177,3 +179,42 @@ def test_with_growth_skips_growth_after_a_non_positive_value():
     points = _with_growth([("2025-09-27", -10.0, "2025-10-31"), ("2026-09-26", 5.0, "2026-10-30")])
 
     assert points[1].growth is None
+
+
+def test_cagr_counts_years_from_dates_across_a_missing_year():
+    points = _with_growth(
+        [("2024-09-28", 100.0, "2024-11-01"), ("2026-09-26", 121.0, "2026-10-30")]
+    )
+
+    assert _cagr(points) == 0.1
+
+
+def test_cagr_is_none_when_the_start_value_is_not_positive():
+    points = _with_growth([("2024-09-28", -10.0, "2024-11-01"), ("2026-09-26", 50.0, "2026-10-30")])
+
+    assert _cagr(points) is None
+
+
+def test_cagr_is_none_for_a_single_year():
+    points = _with_growth([("2026-09-26", 120.0, "2026-10-30")])
+
+    assert _cagr(points) is None
+
+
+def test_free_cash_flow_margin_divides_free_cash_flow_by_revenue():
+    annual = {"start": "2025-09-28"}
+    facts = {
+        "facts": {
+            "us-gaap": {
+                "NetCashProvidedByUsedInOperatingActivities": {
+                    "units": {"USD": [_entry("2026-09-26", 150, "2026-10-30", **annual)]}
+                },
+                "PaymentsToAcquirePropertyPlantAndEquipment": {
+                    "units": {"USD": [_entry("2026-09-26", 30, "2026-10-30", **annual)]}
+                },
+                "Revenues": {"units": {"USD": [_entry("2026-09-26", 400, "2026-10-30", **annual)]}},
+            }
+        }
+    }
+
+    assert _metric_series(facts, "FreeCashFlowMargin") == {"2026-09-26": (0.3, "2026-10-30")}

@@ -74,3 +74,4 @@ class MetricTrend(BaseModel):
     metric: str
     unit: str
     points: list[TrendPoint]
+    cagr: float | None = None
