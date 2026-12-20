@@ -1,6 +1,7 @@
 """Tests for the deterministic ratio calculations."""
 
 from sec_financial_analyst_mcp.services.ratios import (
+    TAG_PRIORITY,
     _annual_values,
     _cagr,
     _free_cash_flow,
@@ -218,3 +219,12 @@ def test_free_cash_flow_margin_divides_free_cash_flow_by_revenue():
     }
 
     assert _metric_series(facts, "FreeCashFlowMargin") == {"2026-09-26": (0.3, "2026-10-30")}
+
+
+def test_short_term_investments_falls_back_to_us_gaap_tag():
+    # Some filers (e.g. Microsoft) report short-term investments under
+    # us-gaap:ShortTermInvestments rather than MarketableSecuritiesCurrent.
+    assert TAG_PRIORITY["ShortTermInvestments"] == [
+        "MarketableSecuritiesCurrent",
+        "ShortTermInvestments",
+    ]
