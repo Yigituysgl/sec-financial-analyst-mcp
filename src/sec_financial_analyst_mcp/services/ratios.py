@@ -28,7 +28,7 @@ TAG_PRIORITY: dict[str, list[str]] = {
     "LongTermDebt": ["LongTermDebt"],
     "CommercialPaper": ["CommercialPaper"],
     "CashAndEquivalents": ["CashAndCashEquivalentsAtCarryingValue"],
-    "ShortTermInvestments": ["MarketableSecuritiesCurrent"],
+    "ShortTermInvestments": ["MarketableSecuritiesCurrent", "ShortTermInvestments"],
 }
 
 RATIO_DEFINITIONS: list[tuple[str, str, str]] = [

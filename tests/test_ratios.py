@@ -4,6 +4,7 @@ from sec_financial_analyst_mcp.services.ratios import (
     _annual_values,
     _cagr,
     _free_cash_flow,
+    _lookup,
     _metric_series,
     _net_debt,
     _with_growth,
@@ -134,6 +135,34 @@ def test_net_debt_subtracts_cash_and_short_term_investments():
     }
 
     assert _net_debt(values) == 24.0
+
+
+def test_short_term_investments_falls_back_to_the_us_gaap_tag_companies_use():
+    # Microsoft reports its FY2026 short-term investments under ShortTermInvestments,
+    # not MarketableSecuritiesCurrent (10-K 0001193125-26-323660, $55,908M).
+    facts = {
+        "facts": {
+            "us-gaap": {
+                "ShortTermInvestments": {
+                    "units": {
+                        "USD": [
+                            {
+                                "form": "10-K",
+                                "start": "2025-07-01",
+                                "end": "2026-06-30",
+                                "val": 55908000000,
+                                "filed": "2026-07-29",
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    }
+
+    value, _ = _lookup(facts, "ShortTermInvestments", "2026-06-30")
+
+    assert value == 55908000000.0
 
 
 def test_net_debt_counts_missing_optional_items_as_zero():
