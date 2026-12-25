@@ -3,7 +3,9 @@
 from sec_financial_analyst_mcp.services.ratios import (
     _annual_values,
     _cagr,
+    _derived,
     _free_cash_flow,
+    _lookup,
     _metric_series,
     _net_debt,
     _with_growth,
@@ -29,6 +31,18 @@ def _entry(
 def _facts(tag: str, entries: list[dict]) -> dict:
     """Wrap entries in the nested structure SEC's companyfacts endpoint returns."""
     return {"facts": {"us-gaap": {tag: {"units": {"USD": entries}}}}}
+
+
+def _multi_facts(values: dict[str, float], end: str = "2026-06-30") -> dict:
+    """Build facts with one 10-K balance sheet value per tag for the same period end."""
+    return {
+        "facts": {
+            "us-gaap": {
+                tag: {"units": {"USD": [_entry(end, val, "2026-07-29")]}}
+                for tag, val in values.items()
+            }
+        }
+    }
 
 
 def test_safe_divide_returns_rounded_ratio():
@@ -218,3 +232,46 @@ def test_free_cash_flow_margin_divides_free_cash_flow_by_revenue():
     }
 
     assert _metric_series(facts, "FreeCashFlowMargin") == {"2026-09-26": (0.3, "2026-10-30")}
+
+
+def test_short_term_investments_read_from_their_own_tag():
+    facts = _facts("ShortTermInvestments", [_entry("2026-06-30", 55908.0, "2026-07-29")])
+
+    value, _ = _lookup(facts, "ShortTermInvestments", "2026-06-30")
+
+    assert value == 55908.0
+
+
+def test_short_term_investments_fall_back_to_marketable_securities():
+    facts = _facts("MarketableSecuritiesCurrent", [_entry("2026-09-26", 20.0, "2026-10-30")])
+
+    value, _ = _lookup(facts, "ShortTermInvestments", "2026-09-26")
+
+    assert value == 20.0
+
+
+def test_liabilities_derived_from_the_balance_sheet_identity():
+    facts = _multi_facts(
+        {
+            "LiabilitiesAndStockholdersEquity": 100.0,
+            "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 40.0,
+        }
+    )
+
+    value, _ = _derived(facts, "Liabilities", "2026-06-30")
+
+    assert value == 60.0
+
+
+def test_long_term_debt_derived_from_noncurrent_and_current_parts():
+    facts = _multi_facts({"LongTermDebtNoncurrent": 61.0, "LongTermDebtCurrent": 3.0})
+
+    value, _ = _derived(facts, "LongTermDebt", "2026-06-30")
+
+    assert value == 64.0
+
+
+def test_derived_returns_none_when_parts_are_missing():
+    facts = _multi_facts({"LiabilitiesAndStockholdersEquity": 100.0})
+
+    assert _derived(facts, "Liabilities", "2026-06-30") == (None, None)

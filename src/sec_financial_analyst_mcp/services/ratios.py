@@ -20,15 +20,54 @@ TAG_PRIORITY: dict[str, list[str]] = {
     "AssetsCurrent": ["AssetsCurrent"],
     "LiabilitiesCurrent": ["LiabilitiesCurrent"],
     "OperatingIncomeLoss": ["OperatingIncomeLoss"],
-    "InterestExpense": ["InterestExpense", "InterestExpenseNonoperating"],
-    "NetIncomeLoss": ["NetIncomeLoss"],
+    "InterestExpense": [
+        "InterestExpense",
+        "InterestExpenseNonoperating",
+        "InterestAndDebtExpense",
+        "InterestExpenseDebt",
+    ],
+    "NetIncomeLoss": [
+        "NetIncomeLoss",
+        "NetIncomeLossAvailableToCommonStockholdersBasic",
+        "ProfitLoss",
+    ],
     "Revenues": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"],
     "OperatingCashFlow": ["NetCashProvidedByUsedInOperatingActivities"],
-    "CapitalExpenditure": ["PaymentsToAcquirePropertyPlantAndEquipment"],
-    "LongTermDebt": ["LongTermDebt"],
-    "CommercialPaper": ["CommercialPaper"],
-    "CashAndEquivalents": ["CashAndCashEquivalentsAtCarryingValue"],
-    "ShortTermInvestments": ["MarketableSecuritiesCurrent"],
+    "CapitalExpenditure": [
+        "PaymentsToAcquirePropertyPlantAndEquipment",
+        "PaymentsToAcquireProductiveAssets",
+    ],
+    # The combined debt tag also holds short-term borrowings; companies that use it
+    # in our sample report no commercial paper, so nothing is counted twice.
+    "LongTermDebt": [
+        "LongTermDebt",
+        "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+        "DebtLongtermAndShorttermCombinedAmount",
+    ],
+    "CommercialPaper": [
+        "CommercialPaper",
+        "LongTermCommercialPaperCurrent",
+        "LongtermCommercialPaperCurrentAndNoncurrent",
+    ],
+    # The restricted-cash total is a fallback that slightly overstates cash.
+    "CashAndEquivalents": [
+        "CashAndCashEquivalentsAtCarryingValue",
+        "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+    ],
+    # Only tags limited to current holdings, so long-term investments never count as cash.
+    "ShortTermInvestments": [
+        "ShortTermInvestments",
+        "MarketableSecuritiesCurrent",
+        "OtherShortTermInvestments",
+        "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+        "DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent",
+    ],
+}
+
+# Items that can be rebuilt from other reported figures when no tag reports them directly.
+DERIVED_NOTES = {
+    "Liabilities": "Liabilities derived as total liabilities and equity minus equity.",
+    "LongTermDebt": "LongTermDebt derived as noncurrent plus current long-term debt.",
 }
 
 RATIO_DEFINITIONS: list[tuple[str, str, str]] = [
@@ -108,12 +147,39 @@ def _annual_values(facts: dict, tag: str) -> dict[str, dict]:
     return selected
 
 
-def _lookup(facts: dict, item: str, period_end: str) -> tuple[float | None, dict | None]:
-    """Return an item's value for the period using the first tag that reports it."""
-    for tag in TAG_PRIORITY[item]:
+def _first(facts: dict, tags: list[str], period_end: str) -> tuple[float | None, dict | None]:
+    """Return the value for the period from the first tag that reports it."""
+    for tag in tags:
         entry = _annual_values(facts, tag).get(period_end)
         if entry is not None:
             return float(entry["val"]), entry
+    return None, None
+
+
+def _lookup(facts: dict, item: str, period_end: str) -> tuple[float | None, dict | None]:
+    """Return an item's value for the period using the first tag that reports it."""
+    return _first(facts, TAG_PRIORITY[item], period_end)
+
+
+def _derived(facts: dict, item: str, period_end: str) -> tuple[float | None, dict | None]:
+    """Rebuild an item from related figures when the company reports no total for it."""
+    if item == "Liabilities":
+        total, entry = _first(facts, ["LiabilitiesAndStockholdersEquity"], period_end)
+        equity, _ = _first(
+            facts,
+            [
+                "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+                "StockholdersEquity",
+            ],
+            period_end,
+        )
+        if total is not None and equity is not None:
+            return total - equity, entry
+    if item == "LongTermDebt":
+        noncurrent, entry = _first(facts, ["LongTermDebtNoncurrent"], period_end)
+        if noncurrent is not None:
+            current, _ = _first(facts, ["LongTermDebtCurrent"], period_end)
+            return noncurrent + (current or 0), entry
     return None, None
 
 
@@ -136,17 +202,24 @@ def get_financial_ratios(ticker: str, period_end: str | None = None) -> Financia
     facts = load_company_facts(company.cik)
     end = period_end or _latest_period_end(facts)
     if end is None:
-        raise ValueError(f"No annual 10-K balance sheet found for '{ticker}'.")
+        raise ValueError(
+            f"No annual 10-K balance sheet found for '{ticker}' (CIK {company.cik}). "
+            "The company may be a new registrant, for example a successor after a "
+            "reorganization, that has not filed a 10-K yet."
+        )
 
     values: dict[str, float | None] = {}
+    derived_notes: list[str] = []
     source: dict | None = None
     for item in TAG_PRIORITY:
         value, entry = _lookup(facts, item, end)
+        if value is None:
+            value, entry = _derived(facts, item, end)
+            if value is not None:
+                derived_notes.append(DERIVED_NOTES[item])
         values[item] = value
         if entry is not None and (source is None or entry["filed"] > source["filed"]):
             source = entry
-    if source is None:
-        raise ValueError(f"No 10-K figures found for '{ticker}' with period end {end}.")
 
     metrics: list[RatioResult] = []
     for name, numerator, denominator in RATIO_DEFINITIONS:
@@ -215,7 +288,7 @@ def get_financial_ratios(ticker: str, period_end: str | None = None) -> Financia
         ]
     )
 
-    warnings = []
+    warnings = list(derived_notes)
     for item, value in values.items():
         if value is None:
             suffix = " Counted as zero in net debt." if item in OPTIONAL_ITEMS else ""
